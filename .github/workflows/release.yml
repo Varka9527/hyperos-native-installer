@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "module.prop"
+      - "*.sh"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 读取版本号
+        id: ver
+        run: |
+          ver=$(grep '^version=' module.prop | cut -d= -f2 | tr -d '\r')
+          code=$(grep '^versionCode=' module.prop | cut -d= -f2 | tr -d '\r')
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "版本: $ver ($code)"
+
+      - name: 校验脚本语法
+        run: |
+          for f in post-fs-data.sh service.sh uninstall.sh; do
+            bash -n "$f" || { echo "语法错误: $f"; exit 1; }
+          done
+
+      - name: 打包
+        run: |
+          zip -j "HyperOS-native-installer-${{ steps.ver.outputs.ver }}.zip" \
+            module.prop post-fs-data.sh service.sh uninstall.sh
+          unzip -l "HyperOS-native-installer-${{ steps.ver.outputs.ver }}.zip"
+
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.ver }}
+          name: HyperOS 原生安装器解锁 ${{ steps.ver.outputs.ver }}
+          body: |
+            让 HyperOS 用 AOSP 原生安装器接管 APK 安装，**不关闭 MIUI 优化**。
+
+            已在 Redmi K30 Pro Zoom（lmipro）/ HyperOS 4（OS4.0.2.0.XJKCNXM）/ Android 17 实机验证。
+
+            ### 刷入
+            1. 下载下方 zip（**不要解压**）
+            2. KernelSU / Magisk / APatch 管理器 → 从本地安装模块
+            3. 重启
+
+            ### 验证
+            ```bash
+            adb shell getprop ro.miui.cts
+            adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW \
+              -d content://media/external/file/1 -t application/vnd.android.package-archive
+            ```
+            应为 `1` 与 `com.android.packageinstaller/.InstallStart`。
+
+            ### 回滚
+            停用模块并重启；`ro.miui.cts` 不在持久分区，会恢复原值。
+
+            ### 已知现象
+            生效期间小米安装器会因 CTS 模式从包数据库消失（APK 仍在 `/product`），卸载模块重启后自动回来。详见 README。
+          files: HyperOS-native-installer-*.zip
+          fail_on_unmatched_files: true

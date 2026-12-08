@@ -1,0 +1,6 @@
+id=hyperos_native_installer
+name=HyperOS 原生安装器解锁
+version=v1.0
+versionCode=1
+author=Varka
+description=开机时置 ro.miui.cts=1，使 PackageManagerServiceImpl.isCTS() 返回 true，从而走原生安装器分支；不动 persist.sys.miui_optimization（MIUI 优化保持开启）。日志：/data/local/tmp/hyperos_installer_unlock.log
